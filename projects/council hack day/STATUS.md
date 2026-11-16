@@ -1,5 +1,53 @@
 # STATUS
 
+## 2026-11-16 — Site UX fork: KPI strip, per-panel data notes, deep links
+
+Studied two reference dashboards — `econvitals.org` (Bloomberg-grade KPI tiles, booktabs
+tables beside charts) and `ukbynumbers.org` (editorial chart cards with "About this data"
+caveats, RSS, CC BY) — and forked three cheap, high-leverage ideas into Council Receipts.
+Pure **site** change (`index.html`, `app.js`, `style.css`); no pipeline logic touched.
+Cache-bust bumped `20261103a` → **`20261116a`**.
+
+1. **Pointy-first KPI strip** (`#kpi-strip`, `renderKpiStrip()`). A row of tiles under the
+   control line, showing ONLY where this council genuinely stands out — no new data, every
+   field already in `data.json`. Selection: distress (S114/EFS, always first), debt/resident
+   (top/bottom decile vs active scope), talk-vs-spend gap (≥ p80), weakest/strongest QoL
+   outcome (top/bottom ~15% rank), house-to-earnings (top/bottom 20%). Filled out with a
+   baseline pair (top discussed topic + population) only when fewer than 6 tiles fire, so
+   the strip never looks broken. Housing tile is skipped when it's already the QoL extreme
+   (no duplicate). Each tile is clickable → scrolls to + pulses the matching panel.
+   Verified distribution across all 288: {0 pointy:35, 1:91, 2:112, 3:45, 4:5}. Spot checks:
+   Birmingham=S114+heavy debt+weak child poverty; Woking=£20,594 debt/head+strong life exp;
+   Camden=least-affordable housing 15.7×. The **existing standout flags stay** (detail layer);
+   the strip is the 3-second read.
+2. **Per-panel "About this data"** (`renderAboutData()`) on Money, Talk-vs-spend, QoL,
+   Finances and Contracts: one source line, 1–2 honest caveats, and **Copy data (CSV)** +
+   **Copy image (SVG)** buttons. CSV is built from the exact rendered rows (`toCsv()` with
+   proper quoting/escaping); the SVG is cloned from Plotly's `svg.main-svg` and wrapped as a
+   standalone document. Clipboard has a `navigator.clipboard` → `ClipboardItem` → execCommand
+   fallback chain.
+3. **Hash deep-linking + per-panel copy-link** (read-only router): `#council=<name>&tab=<tab>
+   &panel=<panelslug>`. `applyHash()` resolves council → tab → panel + pulse; "🔗 Copy link"
+   on each panel head copies that URL. Kept additive — the existing `?council=` query param is
+   untouched and `syncHash()` keeps both in step. `hashchange` is handled (with a lock to stop
+   `renderCouncil`→`syncHash` feedback).
+- **Skipped:** Econvitals-style booktabs table beside charts (deferred — clutter risk; would
+  do Money-only behind a toggle if revisited).
+- **Data side:** `verify.py` first FAILED the stale-election invariant (6 polls had closed
+  since the 2026-11-03 build). Re-ran `python elections.py` to refresh `data/elections.csv`,
+  then `site/build.py` + `build_search.py` + `build_dossiers.py` so `data.json` and dossiers
+  carry the new elections. Verify now **PASSES (0 warnings)**.
+
+### To resume
+- Site changes are staged but **not committed/pushed** (site repo `ParthG60/council-receipts`,
+  data repo `ParthG60/analysis-projects`). Next: review the diff, then commit + push both, and
+  confirm GitHub Pages picks up `20261116a`.
+- Optional follow-ups if wanted: Econvitals booktabs table (Money-only, behind a toggle);
+  CSV/image export on the National-tab charts (party spend/discussion); an `/updates` style
+  changelog + RSS fork from UK by Numbers.
+- Watch the monthly Action: it does not bump the cache-bust token, so a scheduled refresh will
+  need a manual token bump (same caveat as the 2026-11-03 entry).
+
 ## 2026-11-03 — Full manual refresh + redeploy (cache-bust 20261103a)
 
 Ran the whole pipeline end to end at home and redeployed the site repo

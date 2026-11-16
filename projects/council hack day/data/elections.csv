@@ -1,12 +1,6 @@
 council,election_id,title,poll_date
-Bournemouth,local.bournemouth-christchurch-and-poole.penn-hill.by.2026-11-05,"Bournemouth, Christchurch and Poole local election Penn Hill by-election",2026-11-05
-Hyndburn,local.hyndburn.huncoat.by.2026-11-12,Hyndburn local election Huncoat by-election,2026-11-12
-North East Lincolnshire,local.north-east-lincolnshire.croft-baker.by.2026-11-12,North East Lincolnshire local election Croft Baker by-election,2026-11-12
-Oldham,local.oldham.failsworth-west.by.2026-11-12,Oldham local election Failsworth West by-election,2026-11-12
-Staffordshire Moorlands,local.staffordshire-moorlands.cheddleton.by.2026-11-12,Staffordshire Moorlands local election Cheddleton by-election,2026-11-12
-Suffolk,local.suffolk.bosmere.by.2026-11-12,Suffolk local election Bosmere by-election,2026-11-12
 County Durham,local.county-durham.craghead-south-moor.by.2026-11-19,County Durham local election Craghead & South Moor by-election,2026-11-19
-Fareham,local.fareham.portchester-wicor.by.2026-11-19,Fareham local election Portchester Wicor by-election,2026-11-19
+Fareham,local.fareham.2026-11-19,Fareham local election,2026-11-19
 Havant,local.havant.emsworth.by.2026-11-19,Havant local election Emsworth by-election,2026-11-19
 Hertfordshire,local.hertfordshire.letchworth-north.by.2026-11-19,Hertfordshire local election Letchworth North by-election,2026-11-19
 North Hertfordshire,local.north-hertfordshire.letchworth-norton.by.2026-11-19,North Hertfordshire local election Letchworth Norton by-election,2026-11-19
@@ -16,4 +10,13 @@ Birmingham,local.birmingham.shard-end.by.2026-11-26,Birmingham local election Sh
 Bromsgrove,local.bromsgrove.marlbrook.by.2026-11-26,Bromsgrove local election Marlbrook by-election,2026-11-26
 Manchester,local.manchester.harpurhey.by.2026-11-26,Manchester local election Harpurhey by-election,2026-11-26
 Solihull,local.solihull.castle-bromwich.by.2026-11-26,Solihull local election Castle Bromwich by-election,2026-11-26
-Gosport,local.gosport.hardway.by.2026-12-03,Gosport local election Hardway by-election,2026-12-03
+Gosport,local.gosport.2026-12-03,Gosport local election,2026-12-03
+Oldham,local.oldham.royton-north.by.2026-12-03,Oldham local election Royton North by-election,2026-12-03
+Bolton,local.bolton.westhoughton-south.by.2026-12-10,Bolton local election Westhoughton South by-election,2026-12-10
+Dacorum,local.dacorum.tring-central.by.2026-12-10,Dacorum local election Tring Central by-election,2026-12-10
+Leeds,local.leeds.cross-gates-whinmoor.by.2026-12-10,Leeds local election Cross Gates & Whinmoor by-election,2026-12-10
+Mid Sussex,local.mid-sussex.haywards-heath-bentswood-heath.by.2026-12-10,Mid Sussex local election Haywards Heath Bentswood & Heath by-election,2026-12-10
+Sefton,local.sefton.netherton-north.by.2026-12-10,Sefton local election Netherton North by-election,2026-12-10
+Southend-on-Sea,local.southend-on-sea.leigh.by.2026-12-10,Southend-on-Sea local election Leigh by-election,2026-12-10
+North Hertfordshire,local.north-hertfordshire.2026-12-17,North Hertfordshire local election,2026-12-17
+Staffordshire,local.staffordshire.brewood.by.2026-12-17,Staffordshire local election Brewood by-election,2026-12-17
