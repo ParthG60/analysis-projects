@@ -20,6 +20,7 @@
   - Running autonomously 24/7 on Helsinki GCP VM (`systemd` service `polybot.service`, 900s interval).
 
 **Next**
+- **Order Lifecycle / Kickoff Cleanup:** Add cancel-before-kickoff logic in `executor.py` (`cancel_order` for unfilled maker orders when `time_to_kickoff < min_hours_to_kickoff` to eliminate adverse selection into lineups).
 - Monitor fill rate of maker limit orders vs spread crossings.
 - Review automated settlement handling upon match conclusion.
 - Pick up Track B: Multi-rung entertainment models in `strategies/multi_rung/`.
