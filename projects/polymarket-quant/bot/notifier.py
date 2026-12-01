@@ -35,7 +35,7 @@ async def notify_startup(mode: str, cash: float, stake: float):
         f"🤖 <b>Polymarket Value Bot Online</b>\n\n"
         f"<b>Mode:</b> {mode}\n"
         f"<b>Bankroll:</b> {cash:.2f} USD\n"
-        f"<b>Target Stake:</b> {stake:.2f} USD (4% Quarter-Kelly)\n"
+        f"<b>Target Stake:</b> {stake:.2f} USD ({config.RISK_FRACTION*100:.1f}% Quarter-Kelly)\n"
         f"<b>Status:</b> Scanning whitelisted round-robin leagues..."
     )
     await send_telegram(msg)

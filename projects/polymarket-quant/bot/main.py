@@ -49,7 +49,8 @@ def print_status():
     print(f"Current Drawdown:  {drawdown:.1f}% (Circuit Breaker: {config.CIRCUIT_BREAKER_MAX_DRAWDOWN*100:.0f}%)")
     print(f"Loss Streak:       {streak} (Circuit Breaker: {config.CIRCUIT_BREAKER_MAX_CONSECUTIVE_LOSSES})")
     print(f"Open Positions:    {len(open_trades)} / {config.MAX_OPEN_POSITIONS}")
-    print(f"Dynamic Stake:     {executor.calculate_dynamic_stake(equity):.2f} USD (4% Quarter-Kelly)")
+    pct_label = f"{config.RISK_FRACTION*100:.1f}% Quarter-Kelly"
+    print(f"Dynamic Stake:     {executor.calculate_dynamic_stake(equity):.2f} USD ({pct_label})")
     print("-" * 60)
     
     if open_trades:
