@@ -29,6 +29,7 @@ async def get_live_client() -> Optional[AsyncSecureClient]:
     kwargs = {
         "private_key": config.SIGNER_PRIVATE_KEY,
         "wallet": config.POLYMARKET_WALLET_ADDRESS,
+        "environment": config.polymarket_environment(),
     }
     if config.POLYMARKET_RELAYER_API_KEY and config.POLYMARKET_RELAYER_API_KEY_ADDRESS:
         kwargs["api_key"] = RelayerApiKey(

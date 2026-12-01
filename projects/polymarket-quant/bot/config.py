@@ -27,6 +27,19 @@ POLYMARKET_RELAYER_API_KEY_ADDRESS = _clean_env("POLYMARKET_RELAYER_API_KEY_ADDR
 DRY_RUN = _clean_env("DRY_RUN", "true").lower() in ("true", "1", "yes")
 DEFAULT_INITIAL_BANKROLL = float(_clean_env("INITIAL_BANKROLL", "500.0") or 500.0)
 
+# Polygon RPC — the polymarket SDK hardcodes polygon.drpc.org, which now blocks
+# requests (Cloudflare 400). Override with a working endpoint, settable via env.
+POLYGON_RPC_URL = _clean_env("POLYGON_RPC_URL", "https://polygon-bor-rpc.publicnode.com")
+
+def polymarket_environment():
+    """Return a PRODUCTION environment with our RPC endpoint swapped in."""
+    from dataclasses import replace
+    from polymarket import PRODUCTION
+    from polymarket._internal.environment import PRODUCTION_CONFIG, with_environment_config
+    return with_environment_config(
+        PRODUCTION, config=replace(PRODUCTION_CONFIG, rpc_url=POLYGON_RPC_URL)
+    )
+
 # Telegram Mobile Alerts
 TELEGRAM_BOT_TOKEN = _clean_env("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = _clean_env("TELEGRAM_CHAT_ID", "")
