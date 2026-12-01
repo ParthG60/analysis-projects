@@ -1,5 +1,29 @@
 # STATUS
 
+## 2026-12-01 (session 13) — Live Order Execution Verified: Relayer Gasless Authentication & Systemd 24/7 Service
+
+**Goal:** Resolve CLOB authentication / signer mismatch, execute gasless trading approvals, and place first live maker order on Polygon CLOB.
+
+**Done**
+- **Canonical Address Realignment (`bot/.env`):**
+  - Resolved `RequestRejectedError: deposit wallet ... is not the canonical wallet for signer`.
+  - Configured correct Polymarket Deposit Wallet (`0x28c1C55B9AceE2990B99071e1Bf88c24c8b742F7`) paired with Relayer API Key (`01a23283-0567-7226-b01b-caafbc07e0d1`) and derived EIP-712 signer (`0x53dCb586871E5d72D4d0E41C8BF30433bb5b99F2`).
+  - Fixed `verify_wallet.py` RPC fallback to route through public Polygon node (`polygon-bor-rpc.publicnode.com`) instead of Cloudflare-blocked `polygon.drpc.org`.
+  - Executed one-time gasless on-chain trading approvals on Polygon via Polymarket Relayer (`verify_wallet.py --approve`).
+- **Live Order Placed & Confirmed:**
+  - Bot successfully identified first live opportunity: *Coventry City FC vs. Ipswich Town FC: O/U 4.5*.
+  - Submitted maker limit order: Buy Over @ 0.160 (16c), 63 shares, 10.08 USD stake (2.0% Quarter-Kelly on 508.96 USD bankroll).
+  - CLOB accepted order with HTTP 200: `OrderID: 0x152d596a52781a73e4f5c1db40988c33e06aee45b4ff66482f4e224c066a42ae`.
+  - Confirmed `max_positions_per_event: 1` correctly skipped secondary line (O/U 5.5).
+  - Verified live order visible on Polymarket UI (16c, 0/63 filled, 10.08 USD).
+- **Background Daemon:**
+  - Running autonomously 24/7 on Helsinki GCP VM (`systemd` service `polybot.service`, 900s interval).
+
+**Next**
+- Monitor fill rate of maker limit orders vs spread crossings.
+- Review automated settlement handling upon match conclusion.
+- Pick up Track B: Multi-rung entertainment models in `strategies/multi_rung/`.
+
 ## 2026-11-29 (session 12) — Polybot Reconfiguration for Over/Under Totals & 40% Bankroll Cap
 
 **Goal:** Reconfigure the live trading bot (`bot/`) to execute the audited, empirically proven Over/Under totals strategy with 40% maximum bankroll allocation and typed OpticOdds metadata selection.
