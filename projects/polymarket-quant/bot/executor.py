@@ -80,7 +80,7 @@ async def execute_trade(candidate: Dict[str, Any], live_client: Optional[AsyncSe
         logger.info(f"Skipping {market_id}: Max open positions for event {event_id} reached ({event_open}/{config.MAX_POSITIONS_PER_EVENT})")
         return None
 
-    # 2. Bankroll & stake sizing
+    # 2. Bankroll & stake sizing (2.0% dynamic Quarter-Kelly, up to 40% total bankroll allocation)
     equity = db.get_portfolio_equity()
     cash = db.get_cash_balance()
     stake = calculate_dynamic_stake(equity)
@@ -97,6 +97,10 @@ async def execute_trade(candidate: Dict[str, Any], live_client: Optional[AsyncSe
         return None
 
     shares = round(stake / entry_price, 2)
+    if shares < 1.0:
+        logger.warning(f"Skipping {market_id}: Calculated shares ({shares}) below minimum order unit 1.0")
+        return None
+
     token_id = candidate["token_id"]
 
     # 3. Execution routing

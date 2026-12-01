@@ -38,20 +38,20 @@ TELEGRAM_CHAT_ID = _clean_env("TELEGRAM_CHAT_ID", "")
 _STRATEGY_PATH = BASE_DIR / "strategy.yaml"
 
 _DEFAULTS = {
-    "sizing": {"risk_fraction": 0.04, "min_stake_usd": 5.0, "max_stake_usd": 50.0},
+    "sizing": {"risk_fraction": 0.02, "min_stake_usd": 5.0, "max_stake_usd": 25.0},
     "risk": {
-        "max_open_positions": 10,
-        "max_positions_per_event": 2,
+        "max_open_positions": 20,
+        "max_positions_per_event": 1,
         "circuit_breaker_max_drawdown": 0.40,
         "circuit_breaker_max_consecutive_losses": 12,
     },
     "selection": {
-        "min_volume_usd": 10000.0,
+        "min_volume_usd": 1000.0,
         "price_min": 0.05,
-        "price_max": 0.35,
-        "min_hours_to_kickoff": 6.0,
-        "max_hours_to_kickoff": 24.0,
-        "max_spread": 0.02,
+        "price_max": 0.25,
+        "min_hours_to_kickoff": 2.0,
+        "max_hours_to_kickoff": 8.0,
+        "max_spread": 0.025,
     },
     "tax": {"gbp_usd_rate": 1.28},
     "leagues": {"whitelist": [], "blacklist": []},

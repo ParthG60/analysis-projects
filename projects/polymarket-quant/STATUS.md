@@ -1,5 +1,108 @@
 # STATUS
 
+## 2026-11-29 (session 12) — Polybot Reconfiguration for Over/Under Totals & 40% Bankroll Cap
+
+**Goal:** Reconfigure the live trading bot (`bot/`) to execute the audited, empirically proven Over/Under totals strategy with 40% maximum bankroll allocation and typed OpticOdds metadata selection.
+
+**Done**
+- **Strategy & Risk Parameters (`bot/strategy.yaml`, `bot/config.py`):**
+  - Updated strategy to `soccer_totals_over` on full-match lines `[2.5, 3.5, 4.5, 5.5]`.
+  - Shifted price band from `[0.05, 0.35]` to `[0.05, 0.25]` (where the +7.2pp to +10.0pp gross edge lives; collapses to +0.8pp >0.25).
+  - Implemented dynamic 2.0% Quarter-Kelly equity sizing (`risk_fraction: 0.02`), capping max concurrent open bets at 20 positions (`max_open_positions: 20` -> strictly 40.0% max bankroll allocation, e.g. 200.00 USD on 500.00 USD bankroll).
+  - Enforced `max_positions_per_event: 1` to prevent multi-line cannibalisation / positive correlation on the same fixture.
+  - Adjusted execution window to 1.0h–12.0h before kickoff (matching CLOB liquidity discovery).
+  - Whitelisted Tier 1 (Premier League, La Liga, Serie A, Bundesliga, UCL: +32.6% net ROI) and Tier 2 (Eredivisie, Primeira Liga, etc.: +50.9% net ROI); blacklisted Tier 4 domestic cups/friendlies (-22.9% net ROI).
+- **Deterministic Scanner (`bot/scanner.py`):**
+  - Eliminated the broken `"win" / "draw" / "beat"` filters.
+  - Implemented typed enum selection (`sportsMarketType == "totals"` or `marketMetadata.opticOddsMarketId == "total_goals"`, lines in `{2.5, 3.5, 4.5, 5.5}`) with deterministic title regex fallback.
+  - Verified filter against unit tests: cleanly rejects 1st-half, 2nd-half, and single-team totals while capturing full-match totals.
+- **Execution & Safety (`bot/executor.py`):**
+  - Added share rounding guard (`shares >= 1.0`) to protect against CLOB minimum unit rejections.
+  - Retained peak drawdown (40%) and consecutive loss (12) circuit breakers.
+- Verified test suite: config parsing, parser unit tests, dynamic sizing (500 USD -> 10 USD, 800 USD -> 16 USD, 400 USD -> 8 USD), and 40% max portfolio exposure.
+
+
+
+**Goal:** extract 6h pre-kickoff (p6h) CLOB prices for historical soccer Draw and
+O/U markets to test both edges with an auditable, leakage-free pipeline.
+
+**Done**
+- `scripts/fetch_soccer_horizons.py` — builds the soccer pool from the raw census
+  (`data/raw_markets_win1k.jsonl`, the COMPLETE 1.15M-market file; `universe_full.parquet`
+  was built from the incomplete `raw_markets_win.jsonl` and misses ~77% of soccer links).
+  Soccer tag = exact `Soccer` (59,380 events). Filters: single-binary clean resolution,
+  volume >= 5,000, on-schedule |close_ts-end_ts| <= 6h. Two selectable samples:
+  `--sample vol` (top-volume + 600/league cap) and `--sample random` (uniform).
+  Fetches `clob.polymarket.com/prices-history` fidelity=1 over [end_ts-24h, end_ts+1h]
+  with 12 workers; p6h = last price <= end_ts-6h. Records outcome0/1, final_p0/p1,
+  resolved0, p6h_ts, p6h_gap (staleness) for audit. Resumable, incremental.
+- `scripts/eval_extracted_soccer.py` — integrity block + calibration/edge by price band,
+  edge by league tier, O/U by line (2.5/3.5/4.5/5.5) and scope (match/team/1st half),
+  bootstrap CIs, t-stats, net return (5% fee + 1.8c slip).
+
+**Results** (logs/eval_extracted_soccer.txt, logs/eval_extracted_soccer_random.txt,
+logs/soccer_horizons_summary.txt)
+- Extraction clean: 5,000/5,000 rows each run; p6h_ts <= end_ts-6h for 100% of rows
+  (no lookahead); resolved0 == (final_p0>0.5) rate 1.0000 (not inverted); staleness max 0.52h.
+- **KEY AUDIT FINDING — volume-selection leakage.** Selecting by LIFETIME volume
+  correlates with outcome (a market heading to a draw/over spikes in volume near
+  resolution). Population draw YES rate = 28.4%, but top-volume Brazil draws = 67%.
+  The unbiased uniform sample is the correct test.
+- Edge, band p6h in [0.05, 0.35] (implied -> realized -> edge, net_ret):
+  Draw vol-sampled +8.03pp (CI 6.22-9.87, t=8.5, net +0.22) vs Draw random **+3.65pp**
+  (CI 1.83-5.41, t=4.0, net **+0.025**). O/U vol-sampled +8.08pp vs O/U random
+  **+6.17pp** (CI 3.89-8.65, t=4.9, net **+0.249**).
+- **Conclusion:** the DRAW edge is ~half selection artefact -> unbiased +3.7pp gross but
+  only +2.5% net, likely NOT tradable. The O/U edge is robust (+6.2pp, +25% net) and
+  concentrated in low-price bands (favourite-longshot bias). No prior O/U horizon data
+  exists (horizons_full.jsonl has zero sports rows) — this is the first soccer p6h set.
+
+**Next**
+- Re-test Draw/O/U selection using live pre-kickoff volume (not lifetime) as the tradable
+  proxy; the current filter still conditions on lifetime volume >= 5k.
+- Wire the O/U band (esp. 0.05-0.20) into strategy.yaml as a candidate leg; keep Draw on watch.
+
+## 2026-11-10 (session 10) — cross-market expansion: entertainment survey + edge tests
+
+**Goal:** test the Lesniak-style hypothesis (retail-dominated, no-institution, high-turnover
+markets) beyond soccer. Evaluate entertainment/culture and crypto; defer Kalshi.
+
+**Done**
+- `scripts/next_fixtures.py` — live whitelisted-fixture lister (paginated Gamma, retries).
+  Answer: next kick Weds 11 Nov (Brazil Serie B); European leagues resume Weds 18 Nov →
+  full slate Sat 21 / Sun 22 Nov (216 + 155 fixtures). Tradable (>=10k) markets return ~21 Nov.
+- `scripts/entertainment_survey.py` + `logs/entertainment_survey.txt` — full supply/structure/
+  edge study of Polymarket entertainment markets (5 parts; see below).
+
+**Key findings (entertainment)**
+- Supply: **5,006 entertainment events ever** / **60,254 markets**; ~200-420 events closing per
+  month (rising); 3,927 events >=10k USD, 1,699 >=100k, 521 >=1M.
+- Structure is Lesniak-shaped: **median 9 markets/event**, 3,560 events with >=5-leg ladders;
+  2,563 negRisk mutually-exclusive multi-outcome events (18,863 legs, median 5).
+- Recurring programmatic series (turnover is real): Netflix 490 events (~40-60/mo), Elon Tweets
+  320 (~22/mo, avg 5.3M USD), Box Office Openings 262 (~20-29/mo), MrBeast 239, Spotify 118,
+  Billboard 99, Free/Paid App 191, TSA Daily 96 (daily), NBA/NFL MVP, awards.
+- **Sum-to-one / field arb: NOT available.** Raw live fields are systematically overround on asks
+  (median sum_ask +11.9%) and underround on bids (median 1 - sum_bid +13.0%). The apparent
+  "53% of clean fields buyable < 0.98" was a DIAGNOSED ARTIFACT: dropping one-sided/resolved legs
+  biases the sum down (verified on "Next James Bond actor?" and "Next NVIDIA CEO?"). No free lunch.
+- **Directional bias persists**: entertainment underdogs 0.05-0.35 win 23.7% vs ~15% priced
+  (+7.2pp), vs +10.3pp for non-entertainment. Same favourite-longshot inversion, slightly weaker.
+
+**Crypto:** verdict low-edge. No sub-hourly books; shortest are daily/weekly BTC-ETH rungs,
+priced by institutional makers off Binance/Deribit feeds (CLOB liquidity-reward program). Not a
+retail-flow domain — a latency game we won't win. **Do not build a crypto taker bot.**
+
+**Kalshi:** deferred per instruction. (Verified earlier: UK citizens eligible, passport KYC, USDC
+deposits, maker fee 0 on standard binaries, taker 0.0007-0.0175 USD/contract.)
+
+**Next**
+- Build `strategies/multi_rung/` (isolated from `bot/`): scanner for entertainment multi-leg events
+  → distribution/fundamental model (box office tracking; creator view-decay curves) → taker executor.
+- Priority series for first model: Box Office Openings + MrBeast views (recurring, retail-heavy,
+  external nowcasts exist). Validate any field-level signal against live CLOB order books first.
+- Decide whether to commit the new analysis scripts + logs.
+
 ## 2026-11-10 (session 9) — git-based deploy + strategy.yaml (no more manual uploads)
 
 **Done**

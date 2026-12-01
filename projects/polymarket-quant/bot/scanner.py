@@ -71,6 +71,64 @@ def get_kickoff_time(ev, m) -> Optional[datetime]:
             return ev.schedule.end_date
     return None
 
+
+def parse_totals_metadata(m, ev, title: str) -> Optional[Dict[str, Any]]:
+    """Deterministically extract Over/Under totals information from market and metadata.
+    
+    Prefers typed OpticOdds / sportsMarketType metadata when present.
+    Falls back to deterministic title/question parsing for legacy/transitional markets.
+    Returns dict with line (float) and scope ('match'), or None if not an eligible match total.
+    """
+    q = (getattr(m, 'question', None) or "").strip()
+    ql = q.lower()
+
+    # 1. Scope elimination: Must be full-match total, NOT half-time or team-specific
+    if "1st half" in ql or "2nd half" in ql or "first half" in ql or "second half" in ql:
+        return None
+
+    # 2. Check structured metadata if available
+    market_type = getattr(m, 'sports_market_type', None) or getattr(m, 'sportsMarketType', None)
+    meta = getattr(m, 'market_metadata', None) or getattr(m, 'marketMetadata', None) or {}
+    if isinstance(meta, str):
+        try:
+            import json
+            meta = json.loads(meta)
+        except Exception:
+            meta = {}
+
+    optic_market_id = meta.get('opticOddsMarketId') if isinstance(meta, dict) else None
+
+    # If typed metadata is present:
+    if market_type == "totals" or optic_market_id == "total_goals":
+        raw_line = getattr(m, 'line', None) or meta.get('opticOddsPoints')
+        try:
+            line = float(raw_line)
+        except (TypeError, ValueError):
+            line = None
+
+        if line in [2.5, 3.5, 4.5, 5.5]:
+            return {"line": line, "scope": "match"}
+
+    # 3. Fallback: question pattern matching
+    import re
+    m_re = re.search(r"o/u\s*([2345]\.5)", ql)
+    if not m_re:
+        return None
+
+    line = float(m_re.group(1))
+
+    # Reject team-specific totals e.g. "Arsenal O/U 2.5", "Brentford FC O/U 1.5"
+    # Match totals format: "Team A vs. Team B: O/U 3.5" or "Team A vs Team B: Over/Under 3.5"
+    if ": " in q:
+        part = q.split(": ", 1)[1].strip().lower()
+        if not part.startswith("o/u") and not part.startswith("over/under"):
+            return None
+    elif not any(sep in ql for sep in [" vs ", " vs. ", " - "]):
+        return None
+
+    return {"line": line, "scope": "match"}
+
+
 async def scan_soccer_opportunities(client: Optional[AsyncPublicClient] = None) -> List[Dict[str, Any]]:
     close_client = False
     if client is None:
@@ -111,10 +169,12 @@ async def scan_soccer_opportunities(client: Optional[AsyncPublicClient] = None) 
                 continue
 
             for m in ev.markets:
-                # We want main match win or draw markets
-                q = (m.question or "").lower()
-                if not ("win" in q or "draw" in q or "beat" in q):
+                # We want Over/Under match totals
+                totals_meta = parse_totals_metadata(m, ev, title)
+                if not totals_meta:
                     continue
+
+                line = totals_meta["line"]
 
                 if not is_league_whitelisted(event_series, event_tags, title, m.question):
                     continue
@@ -123,7 +183,7 @@ async def scan_soccer_opportunities(client: Optional[AsyncPublicClient] = None) 
                 if not kickoff:
                     continue
 
-                # Check kickoff window (6h to 24h away)
+                # Check kickoff window
                 hours_to_kickoff = (kickoff - now).total_seconds() / 3600.0
                 if not (config.MIN_HOURS_TO_KICKOFF <= hours_to_kickoff <= config.MAX_HOURS_TO_KICKOFF):
                     continue
@@ -147,28 +207,36 @@ async def scan_soccer_opportunities(client: Optional[AsyncPublicClient] = None) 
                 if spread > config.MAX_SPREAD:
                     continue
 
-                # Evaluate outcomes for underdog band [0.05, 0.35]
+                # Evaluate outcomes for fat-tail band [0.05, 0.25]
                 outcomes = getattr(m, 'outcomes', None)
                 if not outcomes:
                     continue
 
-                # Check YES outcome
-                yes_outcome = getattr(outcomes, 'yes', None)
-                if yes_outcome and yes_outcome.token_id:
-                    price = float(yes_outcome.price or best_ask)
+                # For Over/Under markets, Outcome 0 is 'Over' / 'Yes'
+                over_outcome = getattr(outcomes, 'over', None) or getattr(outcomes, 'yes', None)
+                # If outcomes is a list or indexed object
+                if not over_outcome and hasattr(outcomes, '__getitem__'):
+                    try:
+                        over_outcome = outcomes[0]
+                    except (IndexError, KeyError):
+                        over_outcome = None
+
+                if over_outcome and getattr(over_outcome, 'token_id', None):
+                    price = float(getattr(over_outcome, 'price', None) or best_ask)
                     if config.PRICE_MIN <= price <= config.PRICE_MAX:
                         candidates.append({
                             "market_id": str(m.id),
                             "event_id": str(ev.id),
                             "question": m.question,
                             "series": series_name,
-                            "outcome_name": yes_outcome.label or "Yes",
-                            "token_id": str(yes_outcome.token_id),
+                            "outcome_name": getattr(over_outcome, 'label', None) or "Over",
+                            "token_id": str(over_outcome.token_id),
                             "best_bid": best_bid,
                             "best_ask": best_ask,
                             "price": price,
                             "spread": spread,
                             "volume": vol,
+                            "line": line,
                             "kickoff_dt": kickoff.isoformat(),
                             "hours_to_kickoff": round(hours_to_kickoff, 2)
                         })

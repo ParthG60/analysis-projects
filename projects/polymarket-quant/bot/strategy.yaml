@@ -3,23 +3,25 @@
 # Secrets and mode (private key, wallet, Telegram, DRY_RUN) stay in .env.
 
 sizing:
-  risk_fraction: 0.04        # fraction of equity per bet (0.04 = 4% Quarter-Kelly)
+  risk_fraction: 0.02        # fraction of equity per bet (0.02 = 2.0% Quarter-Kelly)
   min_stake_usd: 5.0         # minimum order size floor
-  max_stake_usd: 50.0        # per-order cap (liquidity protection)
+  max_stake_usd: 25.0        # per-order cap (liquidity protection)
 
 risk:
-  max_open_positions: 10     # max concurrent bets
-  max_positions_per_event: 2 # max underdogs per match (e.g. draw + away)
+  max_open_positions: 20     # max concurrent bets (20 * 2% = 40% MAX BANKROLL ALLOCATION)
+  max_positions_per_event: 1 # strictly 1 O/U line per match (no correlation cannibalisation)
   circuit_breaker_max_drawdown: 0.40           # halt if equity falls 40% from peak
   circuit_breaker_max_consecutive_losses: 12   # halt after 12 losses in a row
 
 selection:
-  min_volume_usd: 10000.0    # evidence-based: below ~5k the edge is negative
-  price_min: 0.05            # underdog band lower bound
-  price_max: 0.35            # underdog band upper bound
-  min_hours_to_kickoff: 6.0  # earliest entry before kickoff
-  max_hours_to_kickoff: 24.0 # latest entry before kickoff
-  max_spread: 0.02           # max allowed bid-ask spread
+  market_type: "totals"      # Over/Under match totals
+  lines: [2.5, 3.5, 4.5, 5.5] # Empirically profitable lines
+  min_volume_usd: 1000.0     # evidence-based: liquid pre-match O/U books
+  price_min: 0.05            # O/U fat-tail band lower bound
+  price_max: 0.25            # O/U fat-tail band upper bound (collapses >0.25)
+  min_hours_to_kickoff: 2.0  # earliest entry before kickoff (avoids final-hour lineup noise/illiquidity)
+  max_hours_to_kickoff: 8.0  # latest entry before kickoff (avoids stale books >8h)
+  max_spread: 0.025          # max allowed bid-ask spread
 
 tax:
   gbp_usd_rate: 1.28         # baseline FX for the UK tax ledger
@@ -27,35 +29,43 @@ tax:
 leagues:
   # Authorised round-robin domestic leagues only. Exact series names.
   whitelist:
-    # Tier 1 (strongest historical edge)
-    - "Japan J League"
-    - "Belgium Pro League"
+    # Tier 1 (top 5 European leagues + UCL: +6.1pp gross edge, +32.6% net ROI)
+    - "Premier League"
+    - "Premier League 2025"
+    - "UEFA Champions League"
+    - "UEFA Champions League 2025"
+    - "La Liga"
+    - "La Liga 2025"
+    - "Serie A"
+    - "Serie A 2025"
+    - "Bundesliga"
+    - "Bundesliga 2025"
+    - "Ligue 1"
+    - "Ligue 1 2025"
+    # Tier 2 (other European leagues: +11.6pp gross edge, +50.9% net ROI)
+    - "Eredivisie"
+    - "Eredivisie 2025"
     - "Primeira Liga"
+    - "Primeira Liga 2025"
+    - "Belgium Pro League"
+    - "Belgian Pro League"
+    - "Norway Eliteserien"
+    - "Süper Lig"
+    - "Süper Lig 2025"
+    - "Poland Ekstraklasa"
+    - "Denmark Superliga"
+    - "Sweden Allsvenskan"
+    - "Sweden Allsvenskan 2026"
+    - "Bundesliga 2"
+    # Tier 3 (Americas / Asia: +5.2pp gross edge, +14.7% net ROI)
+    - "Japan J League"
     - "Brazil Serie A"
     - "Brazil Serie B"
     - "Primera División Argentina"
-    - "Eredivisie 2025"
-    - "Eredivisie"
-    - "Norway Eliteserien"
-    - "Süper Lig 2025"
-    - "Süper Lig"
     - "Saudi Professional League"
-    - "Liga MX 2025"
     - "Liga MX"
-    - "Poland Ekstraklasa"
-    - "Denmark Superliga"
-    # Tier 2 (solid edge)
-    - "Bundesliga 2025"
-    - "Bundesliga"
-    - "Bundesliga 2"
-    - "Ligue 1 2025"
-    - "Ligue 1"
-    - "Sweden Allsvenskan 2026"
-    - "Sweden Allsvenskan"
-  # Knockout cups, friendlies, international tournaments, and efficient top leagues.
-  # NOTE: "Serie A" / "La Liga" here intentionally block the Italian/Spanish top
-  # flights. The scanner erases exact whitelisted names first so they don't collide
-  # with "Brazil Serie A".
+    - "Liga MX 2025"
+  # Knockout cups, friendlies, and international exhibition tournaments (Tier 4: -22.9% net ROI).
   blacklist:
     - "Cup"
     - "Pokal"
@@ -68,5 +78,5 @@ leagues:
     - "Conference League"
     - "Advance"
     - "To Advance"
-    - "La Liga"
-    - "Serie A"
+    - "Women"
+
