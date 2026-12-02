@@ -11,8 +11,10 @@ except (ImportError, ValueError):
     import config
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=30000;")
     return conn
 
 def get_uk_tax_year(ts: float) -> str:
@@ -111,11 +113,12 @@ def get_peak_equity() -> float:
     return float(row["peak_equity"]) if row else config.DEFAULT_INITIAL_BANKROLL
 
 def update_cash_balance(new_cash: float):
+    # Calculate current equity before opening update transaction to avoid nested lock
+    current_equity = get_portfolio_equity()
     conn = get_connection()
     c = conn.cursor()
     c.execute("SELECT peak_equity FROM portfolio_state WHERE id = 1;")
     row = c.fetchone()
-    current_equity = get_portfolio_equity()
     peak = max(row["peak_equity"] if row else 0.0, current_equity, new_cash)
     c.execute("""
     UPDATE portfolio_state 
@@ -179,17 +182,16 @@ def record_trade(
     fee_usd: float = 0.0,
     fx_gbp_usd: float = config.DEFAULT_GBP_USD_RATE
 ) -> int:
-    conn = get_connection()
-    c = conn.cursor()
-    
-    # Deduct cash
+    # Deduct cash before acquiring trade write lock
     cash = get_cash_balance()
     update_cash_balance(cash - stake_usd)
-    
+
     now = time.time()
     stake_gbp = round(stake_usd / fx_gbp_usd, 2) if fx_gbp_usd > 0 else 0.0
     tax_year = get_uk_tax_year(now)
 
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("""
     INSERT INTO trades (
         market_id, event_id, question, series, outcome_name,
@@ -237,10 +239,9 @@ def settle_trade(trade_id: int, won: bool, payout_per_share: float = 1.0, tx_has
     
     # Credit cash
     cash = get_cash_balance()
-    update_cash_balance(cash + payout)
-    
     conn.commit()
     conn.close()
+    update_cash_balance(cash + payout)
 
 def get_portfolio_equity() -> float:
     cash = get_cash_balance()
