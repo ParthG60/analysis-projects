@@ -64,6 +64,7 @@ _DEFAULTS = {
         "price_max": 0.25,
         "min_hours_to_kickoff": 2.0,
         "max_hours_to_kickoff": 8.0,
+        "cancel_unfilled_hours_to_kickoff": 1.5,
         "max_spread": 0.025,
     },
     "tax": {"gbp_usd_rate": 1.28},
@@ -106,6 +107,7 @@ PRICE_MIN = float(_s("selection", "price_min"))
 PRICE_MAX = float(_s("selection", "price_max"))
 MIN_HOURS_TO_KICKOFF = float(_s("selection", "min_hours_to_kickoff"))
 MAX_HOURS_TO_KICKOFF = float(_s("selection", "max_hours_to_kickoff"))
+CANCEL_UNFILLED_HOURS_TO_KICKOFF = float(_s("selection", "cancel_unfilled_hours_to_kickoff"))
 MAX_SPREAD = float(_s("selection", "max_spread"))
 
 # Strict Whitelist / Blacklist (from strategy.yaml)

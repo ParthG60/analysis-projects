@@ -160,7 +160,8 @@ async def execute_trade(candidate: Dict[str, Any], live_client: Optional[AsyncSe
                     stake=stake,
                     entry_price=entry_price,
                     shares=shares,
-                    is_dry_run=False
+                    is_dry_run=False,
+                    order_id=str(getattr(resp, 'order_id', '') or '')
                 )
                 return trade_id
             else:
@@ -176,30 +177,135 @@ async def check_and_settle_trades(public_client):
         return
 
     logger.info(f"Checking settlement status for {len(open_trades)} open positions...")
+    import httpx
     for t in open_trades:
         market_id = t["market_id"]
+        token_id = t.get("token_id", "")
+        resolved = False
+        won = False
+
+        # Method 1: Try public_client Gamma market lookup
         try:
             m = await public_client.get_market(market_id=market_id)
-            if not m or not m.state:
+            if m and getattr(m, 'state', None) and m.state.closed:
+                resolved = True
+                p_yes = float(getattr(m.outcomes.yes, 'price', 0.0) or 0.0)
+                # Over / Yes wins if p_yes > 0.5; Under / No wins if p_yes <= 0.5
+                won = (p_yes > 0.5) if t["outcome_name"] in ("Yes", "Over") else (p_yes <= 0.5)
+        except Exception as e:
+            logger.debug(f"Gamma check failed for market {market_id}: {e}")
+
+        # Method 2: Robust CLOB token fallback (handles condition/resolution direct)
+        if not resolved and token_id:
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as http_c:
+                    r1 = await http_c.get(f"https://clob.polymarket.com/markets-by-token/{token_id}")
+                    if r1.status_code == 200:
+                        cid = r1.json().get("condition_id")
+                        r2 = await http_c.get(f"https://clob.polymarket.com/markets/{cid}")
+                        if r2.status_code == 200:
+                            m_clob = r2.json()
+                            if m_clob.get("closed"):
+                                resolved = True
+                                for tok in m_clob.get("tokens", []):
+                                    if tok.get("token_id") == token_id:
+                                        won = bool(tok.get("winner", False))
+                                        break
+            except Exception as e:
+                logger.debug(f"CLOB settlement fallback error for token {token_id}: {e}")
+
+        if resolved:
+            outcome_label = "WON" if won else "LOST"
+            logger.info(f"Position {t['id']} ({t['question']}) resolved: {outcome_label}")
+            db.settle_trade(trade_id=t["id"], won=won)
+            payout = t["shares"] * 1.0 if won else 0.0
+            pnl = payout - t["stake_usd"]
+            new_cash = db.get_cash_balance()
+            await notifier.notify_settlement(
+                trade=t,
+                won=won,
+                payout=payout,
+                pnl=pnl,
+                new_cash=new_cash
+            )
+
+async def cancel_stale_prematch_orders(live_client, public_client=None):
+    """
+    Sweeps open maker limit orders.
+    Cancels unfilled orders if kickoff is within CANCEL_UNFILLED_HOURS_TO_KICKOFF (e.g. 90m)
+    to prevent adverse selection when lineups drop or odds shift.
+    """
+    if config.DRY_RUN or live_client is None:
+        return
+
+    logger.info("Checking open maker orders for pre-kickoff cancellation sweep...")
+    from datetime import datetime, timezone
+    import httpx
+
+    try:
+        open_orders = live_client.list_open_orders()
+        now = datetime.now(timezone.utc)
+        cancel_cutoff_hours = config.CANCEL_UNFILLED_HOURS_TO_KICKOFF
+
+        async for order in open_orders.iter_items():
+            order_id = getattr(order, 'id', None)
+            token_id = getattr(order, 'asset_id', None)
+            if not order_id or not token_id:
                 continue
 
-            # If closed or resolved
-            if m.state.closed:
-                # Check resolved outcome
-                # If market resolves to YES outcome:
-                p_yes = float(getattr(m.outcomes.yes, 'price', 0.0) or 0.0)
-                won = p_yes > 0.5 if t["outcome_name"] == "Yes" else p_yes <= 0.5
-                logger.info(f"Position {t['id']} ({t['question']}) resolved: {'WON' if won else 'LOST'}")
-                db.settle_trade(trade_id=t["id"], won=won)
-                payout = t["shares"] * 1.0 if won else 0.0
-                pnl = payout - t["stake_usd"]
-                new_cash = db.get_cash_balance()
-                await notifier.notify_settlement(
-                    trade=t,
-                    won=won,
-                    payout=payout,
-                    pnl=pnl,
-                    new_cash=new_cash
-                )
-        except Exception as e:
-            logger.debug(f"Error checking market {market_id}: {e}")
+            price = float(getattr(order, 'price', 0.0) or 0.0)
+            orig_size = float(getattr(order, 'original_size', 0.0) or 0.0)
+            matched = float(getattr(order, 'size_matched', 0.0) or 0.0)
+            remaining_shares = int(orig_size - matched)
+
+            if remaining_shares <= 0:
+                continue
+
+            # Query CLOB market metadata for game start time
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as http_c:
+                    r1 = await http_c.get(f"https://clob.polymarket.com/markets-by-token/{token_id}")
+                    if r1.status_code != 200:
+                        continue
+                    cid = r1.json().get("condition_id")
+                    r2 = await http_c.get(f"https://clob.polymarket.com/markets/{cid}")
+                    if r2.status_code != 200:
+                        continue
+                    m_data = r2.json()
+
+                question = m_data.get("question", "Soccer Match")
+                outcome_name = getattr(order, 'outcome', 'Over') or 'Over'
+                start_iso = m_data.get("game_start_time") or m_data.get("end_date_iso")
+                is_closed = m_data.get("closed", False)
+
+                should_cancel = False
+                reason = ""
+
+                if is_closed:
+                    should_cancel = True
+                    reason = "Market already closed/resolved"
+                elif start_iso:
+                    kickoff = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+                    hours_to_kick = (kickoff - now).total_seconds() / 3600.0
+                    if hours_to_kick <= cancel_cutoff_hours:
+                        should_cancel = True
+                        if hours_to_kick <= 0:
+                            reason = f"Match already started ({abs(hours_to_kick):.1f}h ago)"
+                        else:
+                            reason = f"Kickoff in {hours_to_kick*60:.0f} mins (within {cancel_cutoff_hours*60:.0f}m cutoff)"
+
+                if should_cancel:
+                    logger.warning(f"Cancelling stale order {order_id} for {question}: {reason}")
+                    cancel_resp = await live_client.cancel_order(order_id=order_id)
+                    logger.info(f"Order {order_id} cancellation response: {cancel_resp}")
+                    await notifier.notify_order_cancelled(
+                        match_title=question,
+                        outcome_name=outcome_name,
+                        shares=remaining_shares,
+                        price=price,
+                        reason=reason
+                    )
+            except Exception as e:
+                logger.error(f"Error inspecting/cancelling order {order_id}: {e}")
+    except Exception as e:
+        logger.error(f"Error in cancel_stale_prematch_orders sweep: {e}")

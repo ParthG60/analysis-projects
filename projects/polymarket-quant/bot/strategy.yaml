@@ -21,6 +21,7 @@ selection:
   price_max: 0.25            # O/U fat-tail band upper bound (collapses >0.25)
   min_hours_to_kickoff: 2.0  # earliest entry before kickoff (avoids final-hour lineup noise/illiquidity)
   max_hours_to_kickoff: 8.0  # latest entry before kickoff (avoids stale books >8h)
+  cancel_unfilled_hours_to_kickoff: 1.5 # cancel unfilled maker orders 90m before kickoff (adverse selection guard)
   max_spread: 0.025          # max allowed bid-ask spread
 
 tax:

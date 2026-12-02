@@ -105,8 +105,10 @@ async def run_cycle(public_client: AsyncPublicClient, live_client=None):
         await notifier.notify_restricted_ip(ip_info["country"], ip_info["ip"], ip_info["city"])
         return
     
-    # 1. Settle existing positions
+    # 1. Settle existing positions & cancel stale unfilled orders
     await executor.check_and_settle_trades(public_client)
+    if not config.DRY_RUN and live_client is not None:
+        await executor.cancel_stale_prematch_orders(live_client, public_client)
     
     # 2. Portfolio health check
     equity = db.get_portfolio_equity()
