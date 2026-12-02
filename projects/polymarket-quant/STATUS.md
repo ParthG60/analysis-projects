@@ -1,5 +1,29 @@
 # STATUS
 
+## 2026-12-02 (session 14) — 90m Order Cancellation Lifecycle, Settlement Fallback & Telegram Alerts Overhaul
+
+**Goal:** Implement 90-minute pre-kickoff order cancellation to eliminate adverse selection, upgrade settlement resolution, and report exact filled value and explicit bet win/loss outcomes in Telegram alerts.
+
+**Done**
+- **Sizing & Risk Parameters Retained:**
+  - Kept 2.0% Quarter-Kelly equity sizing (`risk_fraction: 0.02`) and Americas leagues (Brazil Serie A/B, Liga MX) intact as directed.
+- **90-Minute Order Cancellation (`bot/executor.py`, `bot/config.py`, `bot/strategy.yaml`):**
+  - Added `cancel_unfilled_hours_to_kickoff: 1.5` in `strategy.yaml` and wired through `config.py`.
+  - Implemented `cancel_stale_prematch_orders(live_client)` in `executor.py` and linked into `run_cycle` in `main.py`.
+  - Sweeps active maker limit orders on every cycle; if kickoff is within 90 minutes (or already started) and remaining shares > 0, cancels the order on CLOB and alerts Telegram with `⚠️ Maker Order Cancelled`.
+- **Settlement Dual-Engine Fallback (`bot/executor.py`):**
+  - Upgraded settlement check with CLOB token fallback (`markets-by-token/` -> condition ID) when Gamma API lookup returns incomplete metadata.
+  - Corrected outcome evaluation logic: explicitly checks `outcome_name in ('Yes', 'Over')` so Over totals correctly identify wins when `price > 0.5`.
+- **Telegram Notification Enhancements (`bot/notifier.py`):**
+  - Formatted order alerts to explicitly state **Exact Filled Value: X.XX USD** and **Exact Shares: N shares**.
+  - Formatted settlement alerts to show explicit **Result: Bet WON / Bet LOST**, along with exact filled cost, payout received, net P&L, and updated bankroll.
+  - Added dedicated cancellation alert reporting unfilled size, price, and reason.
+
+**Next**
+- Pull update to Helsinki VM and restart `polybot.service`.
+- Monitor fill rate of maker limit orders vs automatic 90m cancellations.
+- Track B: Multi-rung entertainment models in `strategies/multi_rung/`.
+
 ## 2026-12-01 (session 13) — Live Order Execution Verified: Relayer Gasless Authentication & Systemd 24/7 Service
 
 **Goal:** Resolve CLOB authentication / signer mismatch, execute gasless trading approvals, and place first live maker order on Polygon CLOB.
