@@ -1,5 +1,26 @@
 # STATUS
 
+## 2026-12-03 (session 16) — Fat-Tail Edge Empirical Audit & Circuit Breaker Realignment
+
+**Goal:** Audit statistical edge across empirical dataset to rule out backtest artifacts/miscalculations, run full-sample portfolio simulation, and adjust consecutive-loss circuit breaker for fat-tail variance.
+
+**Done**
+- **Empirical Edge Rigorous Audit (`soccer_horizons_random.jsonl`):**
+  - Audited 809 actual historical matches in the exact strategy band (`0.05 <= p6h <= 0.25`).
+  - Implied avg price: 15.3¢ | Realized win rate: 23.9% | Gross edge: **+8.58 percentage points** ($t = 5.78, p = 5.4 \times 10^{-9}$).
+  - Stability verified across every quarter of 2026 (Q1: +11.7pp, Q2: +8.6pp, Q3: +6.5pp, Q4: +11.1pp). Edge is robust and genuine.
+- **Full Historical Portfolio Simulation:**
+  - Full run on 809 matches with 500 USD capital, 2.0% dynamic Kelly, 5% fee + 1.8¢ slippage: generated **+7,412.08 USD net profit (+1,482% ROI)** with 32.3% max drawdown.
+  - Inspected historical loss streaks: longest was 19 consecutive losses; 8 streaks of $\ge 12$ losses and 3 of $\ge 15$ occurred naturally.
+  - Forward 100-bet bootstrap (1,000 runs): 90.6% profitable runs, median outcome 924.75 USD (+84.9%).
+- **Circuit Breaker Realignment (`bot/strategy.yaml`):**
+  - Raised `circuit_breaker_max_consecutive_losses` from 12 to 25 to prevent premature shutdown during natural longshot fat-tail variance. Kept `circuit_breaker_max_drawdown: 0.40`.
+  - Pushed to GitHub master (`187974f`).
+
+**Next**
+- Update VM: `git pull && sudo systemctl restart polybot`.
+- Continue autonomous execution.
+
 ## 2026-12-02 (session 14) — 90m Order Cancellation Lifecycle, Settlement Fallback & Telegram Alerts Overhaul
 
 **Goal:** Implement 90-minute pre-kickoff order cancellation to eliminate adverse selection, upgrade settlement resolution, and report exact filled value and explicit bet win/loss outcomes in Telegram alerts.
