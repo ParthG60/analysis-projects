@@ -11,7 +11,7 @@ risk:
   max_open_positions: 20     # max concurrent bets (20 * 2% = 40% MAX BANKROLL ALLOCATION)
   max_positions_per_event: 1 # strictly 1 O/U line per match (no correlation cannibalisation)
   circuit_breaker_max_drawdown: 0.40           # halt if equity falls 40% from peak
-  circuit_breaker_max_consecutive_losses: 12   # halt after 12 losses in a row
+  circuit_breaker_max_consecutive_losses: 25   # halt after 25 consecutive losses (accommodates 15-19 streak fat-tail variance)
 
 selection:
   market_type: "totals"      # Over/Under match totals

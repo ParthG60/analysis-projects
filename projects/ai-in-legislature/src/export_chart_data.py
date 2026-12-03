@@ -81,6 +81,56 @@ for _, r in sub.iterrows():
 forest = pd.DataFrame(forest_rows)
 print(f"  {len(forest)} predictors")
 
+# ── Sheet 4: Combined LPM with ln_words ────────────────────────────────────
+
+print("Sheet 4: LPM with ln_words ...")
+three = pd.read_csv(DATA / "federal_content_bill_predictors_3model_results.csv")
+comb = three[three["model"] == "combined"].copy()
+
+VAR_LABELS_COMB = {
+    "intercept": "Intercept",
+    "is_house": "House sponsor (vs Senate)",
+    "is_republican": "Republican sponsor (vs Democrat)",
+    "sponsor_in_majority": "Sponsor in majority party",
+    "is_freshman": "Freshman member",
+    "is_resolution": "Resolution (vs bill)",
+    "ln_words": "Log word count",
+    "ln_cosponsors": "Log cosponsor count",
+    "is_119": "119th Congress (vs 116th-118th)",
+    "member_age": "Member age (years)",
+    "bipartisan_share": "Bipartisan cosponsor share",
+    "high_capacity": "High office capacity",
+    "topic_armed_forces_and_national_secu": "Armed Forces & National Security",
+    "topic_civil_rights_and_liberties,_mi": "Civil Rights & Liberties",
+    "topic_congress": "Congress",
+    "topic_crime_and_law_enforcement": "Crime & Law Enforcement",
+    "topic_education": "Education",
+    "topic_environmental_protection": "Environmental Protection",
+    "topic_finance_and_financial_sector": "Finance & Financial Sector",
+    "topic_government_operations_and_poli": "Government Operations & Policy",
+    "topic_health": "Health",
+    "topic_immigration": "Immigration",
+    "topic_labor_and_employment": "Labor & Employment",
+    "topic_public_lands_and_natural_resou": "Public Lands & Natural Resources",
+    "topic_science,_technology,_communica": "Science, Technology & Communications",
+    "topic_transportation_and_public_work": "Transportation & Public Works",
+}
+
+comb_rows = []
+for _, r in comb.iterrows():
+    label = VAR_LABELS_COMB.get(r["variable"], r["variable"])
+    comb_rows.append({
+        "variable": r["variable"],
+        "label": label,
+        "coeff": round(r["coeff"], 4),
+        "se": round(r["se"], 4),
+        "p_value": r["p"],
+        "n": int(r["n"]),
+    })
+
+comb_df = pd.DataFrame(comb_rows)
+print(f"  {len(comb_df)} predictors (includes ln_words)")
+
 # ── Write Excel ───────────────────────────────────────────────────────────
 
 xlsx_path = FIG / "chart_data_for_recreation.xlsx"
@@ -88,6 +138,7 @@ with pd.ExcelWriter(xlsx_path, engine="openpyxl") as writer:
     crec.to_excel(writer, sheet_name="Extension of Remarks", index=False)
     bills.to_excel(writer, sheet_name="Bills", index=False)
     forest.to_excel(writer, sheet_name="LPM", index=False)
+    comb_df.to_excel(writer, sheet_name="LPM_with_ln_words", index=False)
 print(f"\nExcel -> {xlsx_path}")
 
 # ── Write CSVs ────────────────────────────────────────────────────────────
@@ -95,8 +146,10 @@ print(f"\nExcel -> {xlsx_path}")
 crec.to_csv(FIG / "chart_data_extension_of_remarks.csv", index=False)
 bills.to_csv(FIG / "chart_data_bills.csv", index=False)
 forest.to_csv(FIG / "chart_data_lpm.csv", index=False)
+comb_df.to_csv(FIG / "chart_data_lpm_with_ln_words.csv", index=False)
 print(f"CSV   -> {FIG / 'chart_data_extension_of_remarks.csv'}")
 print(f"CSV   -> {FIG / 'chart_data_bills.csv'}")
 print(f"CSV   -> {FIG / 'chart_data_lpm.csv'}")
+print(f"CSV   -> {FIG / 'chart_data_lpm_with_ln_words.csv'}")
 
 print("\nDone.")
