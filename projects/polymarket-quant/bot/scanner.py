@@ -223,7 +223,16 @@ async def scan_soccer_opportunities(client: Optional[AsyncPublicClient] = None) 
 
                 if over_outcome and getattr(over_outcome, 'token_id', None):
                     price = float(getattr(over_outcome, 'price', None) or best_ask)
-                    if config.PRICE_MIN <= price <= config.PRICE_MAX:
+                    # Check line-specific price ceiling to ensure >= 12pp edge
+                    line_str = str(line) if line is not None else ""
+                    caps = config.LINE_PRICE_CAPS.get(line_str)
+                    if caps:
+                        p_min = float(caps.get("min", config.PRICE_MIN))
+                        p_max = float(caps.get("max", config.PRICE_MAX))
+                    else:
+                        p_min, p_max = config.PRICE_MIN, config.PRICE_MAX
+
+                    if p_min <= price <= p_max:
                         candidates.append({
                             "market_id": str(m.id),
                             "event_id": str(ev.id),

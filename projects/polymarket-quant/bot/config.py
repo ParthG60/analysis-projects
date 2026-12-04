@@ -105,6 +105,12 @@ DEFAULT_GBP_USD_RATE = float(_s("tax", "gbp_usd_rate"))
 MIN_VOLUME_USD = float(_s("selection", "min_volume_usd"))
 PRICE_MIN = float(_s("selection", "price_min"))
 PRICE_MAX = float(_s("selection", "price_max"))
+LINE_PRICE_CAPS = _s("selection", "line_price_caps") or {
+    "2.5": {"min": 0.10, "max": 0.35},
+    "3.5": {"min": 0.10, "max": 0.25},
+    "4.5": {"min": 0.08, "max": 0.20},
+    "5.5": {"min": 0.05, "max": 0.10},
+}
 MIN_HOURS_TO_KICKOFF = float(_s("selection", "min_hours_to_kickoff"))
 MAX_HOURS_TO_KICKOFF = float(_s("selection", "max_hours_to_kickoff"))
 CANCEL_UNFILLED_HOURS_TO_KICKOFF = float(_s("selection", "cancel_unfilled_hours_to_kickoff"))

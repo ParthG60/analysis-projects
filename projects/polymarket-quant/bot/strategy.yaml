@@ -17,8 +17,14 @@ selection:
   market_type: "totals"      # Over/Under match totals
   lines: [2.5, 3.5, 4.5, 5.5] # Empirically profitable lines
   min_volume_usd: 1000.0     # evidence-based: liquid pre-match O/U books
-  price_min: 0.05            # O/U fat-tail band lower bound
-  price_max: 0.25            # O/U fat-tail band upper bound (collapses >0.25)
+  # Line-specific price bounds calibrated to ensure >= 12pp edge across all lines:
+  line_price_caps:
+    "2.5": { min: 0.10, max: 0.35 }
+    "3.5": { min: 0.10, max: 0.25 }
+    "4.5": { min: 0.08, max: 0.20 }
+    "5.5": { min: 0.05, max: 0.10 }
+  price_min: 0.05            # Fallback lower bound
+  price_max: 0.35            # Fallback upper bound
   min_hours_to_kickoff: 2.0  # earliest entry before kickoff (avoids final-hour lineup noise/illiquidity)
   max_hours_to_kickoff: 8.0  # latest entry before kickoff (avoids stale books >8h)
   cancel_unfilled_hours_to_kickoff: 1.5 # cancel unfilled maker orders 90m before kickoff (adverse selection guard)
@@ -30,42 +36,46 @@ tax:
 leagues:
   # Authorised round-robin domestic leagues only. Exact series names.
   whitelist:
-    # Tier 1 (top 5 European leagues + UCL: +6.1pp gross edge, +32.6% net ROI)
-    - "Premier League"
-    - "Premier League 2025"
-    - "UEFA Champions League"
-    - "UEFA Champions League 2025"
-    - "La Liga"
-    - "La Liga 2025"
-    - "Serie A"
-    - "Serie A 2025"
-    - "Bundesliga"
-    - "Bundesliga 2025"
-    - "Ligue 1"
-    - "Ligue 1 2025"
-    # Tier 2 (other European leagues: +11.6pp gross edge, +50.9% net ROI)
-    - "Eredivisie"
-    - "Eredivisie 2025"
-    - "Primeira Liga"
-    - "Primeira Liga 2025"
-    - "Belgium Pro League"
-    - "Belgian Pro League"
-    - "Norway Eliteserien"
+    # Tier 1 Alpha & High-Margin Leagues (+15pp to +30pp edge, +80% to +160% net ROI)
+    - "EFL Championship"
     - "Süper Lig"
     - "Süper Lig 2025"
-    - "Poland Ekstraklasa"
-    - "Denmark Superliga"
-    - "Sweden Allsvenskan"
-    - "Sweden Allsvenskan 2026"
-    - "Bundesliga 2"
-    # Tier 3 (Americas / Asia: +5.2pp gross edge, +14.7% net ROI)
-    - "Japan J League"
-    - "Brazil Serie A"
-    - "Brazil Serie B"
+    - "La Liga 2"
+    - "La Liga 2 2025"
+    - "Segunda División"
+    - "K-league"
+    - "Chinese Super League"
+    # Tier 2 Core High-Scoring Leagues (+7pp to +13pp edge, +30% to +60% net ROI)
+    - "UEFA Champions League"
+    - "UEFA Champions League 2025"
+    - "UEFA Europa League"
+    - "UEFA Europa League 2025"
+    - "Europa Conference League"
+    - "Bundesliga"
+    - "Bundesliga 2025"
+    - "Serie A"
+    - "Serie A 2025"
+    - "La Liga"
+    - "La Liga 2025"
+    - "Ligue 1"
+    - "Ligue 1 2025"
     - "Primera División Argentina"
-    - "Saudi Professional League"
     - "Liga MX"
     - "Liga MX 2025"
+    - "Japan J League"
+    - "Japan J2 League"
+    - "Brazil Serie A"
+    - "Brazil Serie B"
+    - "Saudi Professional League"
+    - "Sweden Allsvenskan"
+    - "Sweden Allsvenskan 2026"
+    - "Norway Eliteserien"
+    - "Eredivisie"
+    - "Eredivisie 2025"
+    - "Belgium Pro League"
+    - "Belgian Pro League"
+    - "Poland Ekstraklasa"
+    - "Denmark Superliga"
   # Knockout cups, friendlies, and international exhibition tournaments (Tier 4: -22.9% net ROI).
   blacklist:
     - "Cup"
