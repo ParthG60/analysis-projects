@@ -1,5 +1,42 @@
 # STATUS
 
+## 2026-12-04 (session 18) — Out-of-Cap Order Cancellation & Real Mark-to-Market Equity Accounting
+
+**Goal:** Audit open maker orders against calibrated price caps, cancel negative-edge resting orders, and fix broken balance/equity estimation.
+
+**Done**
+- **Orderbook Audit & Cancellation:**
+  - Audited all live resting maker limit orders via CLOB API.
+  - Identified **5 out-of-cap orders** placed before session 17: Over 5.5 tickets at 12¢–14¢ (negative edge) and Over 4.5 at 21¢.
+  - Cancelled all out-of-cap orders directly on CLOB (`0xfad9...`, `0xe1f8...`, `0xa4e4...`, `0x0ef5...`, `0x4b61...`, and Telstar `0x01c8...`).
+  - Orderbook confirmed clean: exactly 6 resting maker orders remaining, all strictly adhering to calibrated line price caps.
+- **Balance Estimation Audit (`pipeline-auditor`):**
+  - Audited internal ledger: DB `portfolio_state` was hardcoded at 508.96 USD and ignored real USDC.e on Polygon proxy wallet.
+  - Identified 4 structural traps:
+    1. Entry stake used instead of mark-to-market position value.
+    2. Capital locked in resting maker limit orders ignored (false "sufficient cash" signals).
+    3. Unit scaling heuristic traps (`/ 1e6`).
+    4. Silent DB ledger drift from missed settlements or deposits.
+- **Bulletproof Mark-to-Market Accounting Implemented (`executor.py`, `main.py`, `db.py`):**
+  - Added `get_live_portfolio_balance(live_client)`:
+    - Queries real on-chain USDC.e collateral via CLOB `get_balance_allowance("COLLATERAL")` with explicit `/ 1e6` conversion.
+    - Computes locked cash across active BUY maker limit orders.
+    - Evaluates open positions mark-to-market via Data API (`current_value`).
+    - Computes true uncommitted `free_cash` for dynamic sizing and order admission.
+    - Auto-reconciles internal SQLite DB cash with on-chain collateral when drift > 1.00 USD.
+  - Integrated into bot startup, cycle status reporting, dynamic Kelly sizing, and hard circuit breaker evaluation.
+  - Pushed to GitHub master (`0445e6e`).
+
+**Current Account Metrics (Live Chain Verified):**
+- Total Collateral (Proxy Wallet): **375.15 USDC**
+- Locked in Live Maker Orders: **38.03 USD** (6 orders)
+- Free Uncommitted Cash: **337.12 USDC**
+- Mark-to-Market Equity: **375.15 USD** (Drawdown from 508.96 USD peak: 26.3%)
+- Dynamic Stake (2.0% Quarter-Kelly): **7.50 USD**
+
+**Next**
+- Update GCP VM: `git pull origin master && sudo systemctl restart polybot`.
+
 ## 2026-12-04 (session 17) — 80/20 Price Ceiling Calibration & League Whitelist Restructuring
 
 **Goal:** Diagnose fill prices, eliminate price-blind execution, enforce line-specific price ceilings (ensuring $\ge 12\text{pp}$ edge), and remove negative-edge leagues (Premier League).
