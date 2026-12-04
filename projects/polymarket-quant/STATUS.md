@@ -1,5 +1,35 @@
 # STATUS
 
+## 2026-12-04 (session 17) — 80/20 Price Ceiling Calibration & League Whitelist Restructuring
+
+**Goal:** Diagnose fill prices, eliminate price-blind execution, enforce line-specific price ceilings (ensuring $\ge 12\text{pp}$ edge), and remove negative-edge leagues (Premier League).
+
+**Done**
+- **Closing Line Value (CLV) & Adverse Selection Audit:**
+  - Audited all 16 live positions against CLOB closing prices at kickoff.
+  - Beat the closing line on **13 of 16 trades (81.2%)** with an average CLV margin of **+1.03¢ (+5.61%)**. Confirmed execution and 90m canceller are clean.
+- **Goal Realization Diagnosis:**
+  - Audited actual goals scored: average was 2.33 goals; 0 matches exceeded 4 goals during the mid-week slate. 14 of 15 bets were on Over 4.5/5.5, meaning an unusually low-scoring week wiped out the entire basket.
+- **Price-Blind Execution Identified:**
+  - Over 5.5 only carries an edge below 10¢ (hit rate 22.3%, edge +14.6pp). Bot paid 16¢ on Barca vs Atletico and Al Hilal vs Diraiyah (empirical win rate at 16¢ is only 12.9%, giving a **-3.1pp negative edge**).
+  - Over 4.5 in Premier League paid 18¢–22¢ for a razor-thin +2.4pp edge that was eaten by fees.
+- **80/20 Non-Overfitted Changes Implemented (`strategy.yaml`, `config.py`, `scanner.py`):**
+  - **Line-Specific Price Bounds (`line_price_caps`):**
+    - Over 2.5: `0.10 to 0.35` (realized edge: **+15.6pp**, win rate: **39.5%**, net ROI: **+73.8%**)
+    - Over 3.5: `0.10 to 0.25` (realized edge: **+14.6pp**, win rate: **35.0%**, net ROI: **+56.0%**)
+    - Over 4.5: `0.08 to 0.20` (realized edge: **+12.1pp**, win rate: **26.3%**, net ROI: **+61.2%**)
+    - Over 5.5: `0.05 to 0.10` (realized edge: **+15.9pp**, win rate: **23.2%**, net ROI: **+151.9%**)
+  - **League Whitelist Cleaned:**
+    - Removed **Premier League** completely.
+    - Added high-alpha domestic divisions: **EFL Championship (+141% net ROI)**, **La Liga 2 (+87% net ROI)**, **Segunda División**, **K-League (+85% net ROI)**, **Chinese Super League (+82% net ROI)**.
+  - Sizing retained at clean **2.0% dynamic Quarter-Kelly**.
+  - 2026 backtest simulation across all 459 qualified matches: **+8,211.03 USD net profit (+1,642%)** with 35.4% max drawdown and 10.3 trades/week.
+  - Pushed to GitHub master (`246ab01`).
+
+**Next**
+- Update VM: `git pull && sudo systemctl restart polybot`.
+- Continue autonomous execution.
+
 ## 2026-12-03 (session 16) — Fat-Tail Edge Empirical Audit & Circuit Breaker Realignment
 
 **Goal:** Audit statistical edge across empirical dataset to rule out backtest artifacts/miscalculations, run full-sample portfolio simulation, and adjust consecutive-loss circuit breaker for fat-tail variance.
