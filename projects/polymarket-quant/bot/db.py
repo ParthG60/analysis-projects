@@ -249,6 +249,18 @@ def get_portfolio_equity() -> float:
     open_stake = sum(float(t["stake_usd"]) for t in open_trades)
     return cash + open_stake
 
+def set_cash_and_peak(cash: float, peak: float):
+    """Explicit admin update to sync internal ledger with on-chain realities."""
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("""
+    UPDATE portfolio_state
+    SET cash_usd = ?, peak_equity = ?, updated_at = ?
+    WHERE id = 1;
+    """, (cash, peak, time.time()))
+    conn.commit()
+    conn.close()
+
 def export_tax_csv(output_path: str, include_dry_run: bool = True) -> str:
     conn = get_connection()
     c = conn.cursor()

@@ -1,6 +1,8 @@
 import os
 import asyncio
 import logging
+import urllib.request
+import json
 from typing import Dict, Any, Optional
 from polymarket import AsyncSecureClient, RelayerApiKey
 
@@ -19,6 +21,112 @@ def calculate_dynamic_stake(equity: float) -> float:
     raw_stake = equity * config.RISK_FRACTION
     safe_stake = max(config.MIN_STAKE_USD, min(raw_stake, config.MAX_STAKE_USD))
     return round(safe_stake, 2)
+
+async def get_live_portfolio_balance(live_client: Optional[AsyncSecureClient] = None) -> Dict[str, float]:
+    """
+    Fetches real mark-to-market balances directly from CLOB & Data API.
+    Guarantees:
+      1. Zero unit scaling traps (always explicit 1e6 scaling on CLOB raw int).
+      2. Available cash accounts for capital locked in resting open orders.
+      3. Open positions valued at current market mark-to-market value.
+      4. Safe fallback to local DB ledger in DRY_RUN or if network fails.
+    """
+    if config.DRY_RUN:
+        db_cash = db.get_cash_balance()
+        db_eq = db.get_portfolio_equity()
+        return {
+            "cash": db_cash,
+            "locked_orders": 0.0,
+            "free_cash": db_cash,
+            "positions_value": max(0.0, db_eq - db_cash),
+            "equity": db_eq,
+            "source": "dry_run_db"
+        }
+
+    try:
+        if live_client is None:
+            live_client = await get_live_client()
+        if live_client is None:
+            raise ValueError("No live client available")
+
+        # 1. Total collateral held in proxy wallet on Polymarket (USDC.e)
+        bal = await live_client.get_balance_allowance(asset_type="COLLATERAL")
+        total_cash = float(bal.balance) / 1e6
+
+        # 2. Subtract capital locked in active resting maker limit orders
+        locked_cash = 0.0
+        try:
+            order_page = live_client.list_wallet_open_orders().first_page()
+            if hasattr(order_page, "__await__"):
+                order_page = await order_page
+            orders = list(getattr(order_page, "items", []))
+            for o in orders:
+                if str(getattr(o, "side", "")).upper() == "BUY":
+                    orig = float(getattr(o, "original_size", 0.0))
+                    matched = float(getattr(o, "size_matched", 0.0))
+                    p = float(getattr(o, "price", 0.0))
+                    remaining = max(0.0, orig - matched)
+                    locked_cash += remaining * p
+        except Exception as oe:
+            logger.warning(f"Could not compute locked order capital: {oe}")
+
+        free_cash = max(0.0, total_cash - locked_cash)
+
+        # 3. Mark-to-market value of open positions from Data API
+        positions_val = 0.0
+        try:
+            user = config.POLYMARKET_WALLET_ADDRESS
+            url = f"https://data-api.polymarket.com/v2/positions?user={user}"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Polybot/1.0)"})
+            loop = asyncio.get_running_loop()
+            def fetch_pos():
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return json.loads(r.read().decode()).get("data", [])
+            data = await loop.run_in_executor(None, fetch_pos)
+            for p in data:
+                if p.get("status") == "OPEN":
+                    cv = p.get("current_value")
+                    if cv is not None:
+                        positions_val += float(cv)
+                    else:
+                        sz = float(p.get("current_size", 0.0))
+                        px = float(p.get("current_price", 0.0))
+                        positions_val += sz * px
+        except Exception as pe:
+            logger.warning(f"Could not fetch MTM position values: {pe}")
+
+        true_equity = total_cash + positions_val
+
+        # Auto-reconcile internal DB cash so ledger doesn't drift permanently
+        try:
+            current_db_cash = db.get_cash_balance()
+            if abs(current_db_cash - total_cash) > 1.0:
+                logger.info(f"Reconciling DB ledger cash with on-chain collateral: DB={current_db_cash:.2f} -> Chain={total_cash:.2f} USD")
+                db.update_cash_balance(round(total_cash, 2))
+        except Exception as re_err:
+            logger.warning(f"Failed to auto-sync DB cash: {re_err}")
+
+        return {
+            "cash": round(total_cash, 2),
+            "locked_orders": round(locked_cash, 2),
+            "free_cash": round(free_cash, 2),
+            "positions_value": round(positions_val, 2),
+            "equity": round(true_equity, 2),
+            "source": "onchain_clob"
+        }
+
+    except Exception as e:
+        logger.error(f"Live balance evaluation failed ({e}). Falling back safely to local DB ledger.")
+        db_cash = db.get_cash_balance()
+        db_eq = db.get_portfolio_equity()
+        return {
+            "cash": db_cash,
+            "locked_orders": 0.0,
+            "free_cash": db_cash,
+            "positions_value": max(0.0, db_eq - db_cash),
+            "equity": db_eq,
+            "source": "db_fallback"
+        }
 
 async def get_live_client() -> Optional[AsyncSecureClient]:
     if config.DRY_RUN:
@@ -42,9 +150,12 @@ async def execute_trade(candidate: Dict[str, Any], live_client: Optional[AsyncSe
     market_id = candidate["market_id"]
     event_id = candidate["event_id"]
     
-    # 0. Hard Circuit Breakers (Protect bankroll from structural anomalies)
+    # 0. Live Balance & Hard Circuit Breakers
+    balance_state = await get_live_portfolio_balance(live_client)
+    equity = balance_state["equity"]
+    free_cash = balance_state["free_cash"]
+    
     peak = db.get_peak_equity()
-    equity = db.get_portfolio_equity()
     if peak > 0:
         drawdown = (peak - equity) / peak
         if drawdown >= config.CIRCUIT_BREAKER_MAX_DRAWDOWN:
@@ -81,13 +192,11 @@ async def execute_trade(candidate: Dict[str, Any], live_client: Optional[AsyncSe
         logger.info(f"Skipping {market_id}: Max open positions for event {event_id} reached ({event_open}/{config.MAX_POSITIONS_PER_EVENT})")
         return None
 
-    # 2. Bankroll & stake sizing (2.0% dynamic Quarter-Kelly, up to 40% total bankroll allocation)
-    equity = db.get_portfolio_equity()
-    cash = db.get_cash_balance()
+    # 2. Bankroll & stake sizing (2.0% dynamic Quarter-Kelly, checked against free uncommitted cash)
     stake = calculate_dynamic_stake(equity)
 
-    if cash < stake:
-        logger.warning(f"Skipping {market_id}: Insufficient cash ({cash:.2f} USD < {stake:.2f} USD)")
+    if free_cash < stake:
+        logger.warning(f"Skipping {market_id}: Insufficient free cash ({free_cash:.2f} USD < {stake:.2f} USD, locked in orders={balance_state['locked_orders']:.2f} USD)")
         return None
 
     # Entry target price: Best Bid (maker order)

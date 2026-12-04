@@ -38,13 +38,34 @@ def print_status():
     drawdown = ((peak - equity) / peak * 100) if peak > 0 else 0.0
     ip_info = config.verify_public_ip()
     ip_badge = f"{ip_info['country']} ({ip_info['city']}) [AUTHORIZED / SAFE]" if ip_info['safe'] else f"{ip_info['country']} [RESTRICTED!]"
+
+    # Attempt live query for instant accurate terminal view
+    live_info = ""
+    if not config.DRY_RUN:
+        try:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+
+            if loop and loop.is_running():
+                # Running inside existing loop, skip synchronous invocation
+                pass
+            else:
+                live_bal = asyncio.run(executor.get_live_portfolio_balance())
+                cash = live_bal["cash"]
+                equity = live_bal["equity"]
+                drawdown = ((peak - equity) / peak * 100) if peak > 0 else 0.0
+                live_info = f" (Free Cash: {live_bal['free_cash']:.2f} USD | In Orders: {live_bal['locked_orders']:.2f} USD)"
+        except Exception as e:
+            logger.debug(f"print_status live query failed: {e}")
     
     print("\n" + "="*60)
     print("           POLYMARKET SOCCER AUTOTRADER STATUS")
     print("="*60)
     print(f"Mode:              {'DRY-RUN (Paper Trading)' if config.DRY_RUN else 'LIVE TRADING'}")
     print(f"Jurisdiction IP:   {ip_badge}")
-    print(f"Cash Balance:      {cash:.2f} USD")
+    print(f"Cash Balance:      {cash:.2f} USD{live_info}")
     print(f"Total Equity:      {equity:.2f} USD (Peak: {peak:.2f} USD)")
     print(f"Current Drawdown:  {drawdown:.1f}% (Circuit Breaker: {config.CIRCUIT_BREAKER_MAX_DRAWDOWN*100:.0f}%)")
     print(f"Loss Streak:       {streak} (Circuit Breaker: {config.CIRCUIT_BREAKER_MAX_CONSECUTIVE_LOSSES})")
@@ -110,13 +131,20 @@ async def run_cycle(public_client: AsyncPublicClient, live_client=None):
     if not config.DRY_RUN and live_client is not None:
         await executor.cancel_stale_prematch_orders(live_client, public_client)
     
-    # 2. Portfolio health check
-    equity = db.get_portfolio_equity()
-    cash = db.get_cash_balance()
+    # 2. Portfolio health check & live balance evaluation
+    bal_state = await executor.get_live_portfolio_balance(live_client)
+    equity = bal_state["equity"]
+    cash = bal_state["cash"]
+    free_cash = bal_state["free_cash"]
+    locked = bal_state["locked_orders"]
     open_count = db.get_open_positions_count()
     stake = executor.calculate_dynamic_stake(equity)
     
-    logger.info(f"Portfolio State: Cash={cash:.2f} USD | Equity={equity:.2f} USD | Open={open_count}/{config.MAX_OPEN_POSITIONS} | Target Stake={stake:.2f} USD")
+    logger.info(
+        f"Portfolio State ({bal_state['source']}): Total Cash={cash:.2f} USD | "
+        f"Free Cash={free_cash:.2f} USD | Locked Orders={locked:.2f} USD | "
+        f"Equity={equity:.2f} USD | Open={open_count}/{config.MAX_OPEN_POSITIONS} | Target Stake={stake:.2f} USD"
+    )
     
     if open_count >= config.MAX_OPEN_POSITIONS:
         logger.info("Maximum open positions reached. Skipping new entries.")
@@ -179,8 +207,9 @@ async def main():
         logger.info("Live client authenticated with Polymarket Relayer.")
 
     mode_str = "DRY-RUN (Paper Trading)" if config.DRY_RUN else "LIVE TRADING"
-    cash = db.get_cash_balance()
-    equity = db.get_portfolio_equity()
+    init_bal = await executor.get_live_portfolio_balance(live_client)
+    cash = init_bal["cash"]
+    equity = init_bal["equity"]
     stake = executor.calculate_dynamic_stake(equity)
     await notifier.notify_startup(mode=mode_str, cash=cash, stake=stake)
 
